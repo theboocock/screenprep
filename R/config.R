@@ -64,6 +64,20 @@ batch_config <- function(batch, root = Sys.getenv("SCREENPREP_ROOT", ""),
   )
   cfg$sample_df$comment <- paste0(cfg$sample_df$experiment, "_",
                                   cfg$sample_df$timepoint)
+
+  ## A batch whose parameters were recovered rather than transcribed says so on every
+  ## load. 081626 is the case: it never had a preprocess script, so its sample sheet
+  ## was read back out of the batch's own sample.df.qs and the starcode settings are
+  ## carried over from its siblings. Those change which barcodes collapse.
+  if (identical(cfg$verified, FALSE)) {
+    assumed <- names(cfg)[vapply(cfg, function(x)
+      is.list(x) && isTRUE(x$assumed), logical(1))]
+    warning("screenprep: batch '", cfg$batch, "' is NOT verified. ",
+            if (length(assumed))
+              paste0("Assumed, not recorded: ", paste(assumed, collapse = ", "), ". ")
+            else "",
+            "See inst/batches/", cfg$batch, ".yml.", call. = FALSE)
+  }
   cfg
 }
 

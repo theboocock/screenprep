@@ -17,17 +17,37 @@ The two batches that have a recorded preprocessing were run by two scripts,
 375 lines each and `diff` puts **five hunks** between them: the data directory, the
 source run, a positional sample drop, the experiment assignment, and one loop bound.
 
-Everything else was duplicated. That is why the third batch, **081626, has no
-preprocessing script at all** — there was no place to add a batch *to*, so it never
-got added. Here, that batch is a missing config with a name:
+Everything else was duplicated. That is why the third batch, **081626 — the glucose arm — had no preprocessing
+script at all**: there was no place to add a batch *to*, so it never got added.
+
+It has a config now, and not by guesswork. That batch kept `sample.df.qs`, the sheet
+the missing script saved on its way through, so the sample names, their order, the
+timepoints, the regex, the overlap bounds and the column flags were **read back out
+of it**. What the sheet does not record — the starcode parameters, which change which
+barcodes collapse — is marked `assumed: true`, and the batch is `verified: false`:
 
 ```r
 screenprep::batch_config("081626")
-#> Error: screenprep: no configuration for batch '081626'.
-#>   Known batches: 042326, 121725
+#> Warning: screenprep: batch '081626' is NOT verified.
+#>   Assumed, not recorded: parse, starcode. See inst/batches/081626.yml.
+```
+
+A batch with no config at all still fails by name rather than silently:
+
+```r
+screenprep::batch_config("999999")
+#> Error: screenprep: no configuration for batch '999999'.
+#>   Known batches: 042326, 081626, 121725
 #>   If this batch was preprocessed, its parameters were never written down.
 #>   Do not guess them: a wrong regex parses cleanly and yields garbage.
 ```
+
+**What the manuscript takes from 081626 is one file**,
+`CBE_GLU_afterGAL_min30min3fRP.qs`, read by `ms_final5/freeze/09_glucose_arm.R`. That
+fit runs over four of the batch's samples, and its *t* = 0 is `Amp39_S1`, the 48 h
+**galactose** timepoint rather than a glucose one. The config records that as
+`manuscript_arm`. The batch holds other samples; listing them is not a claim that
+they are part of this work.
 
 ## Install
 
@@ -52,7 +72,7 @@ has the details.
 Sys.setenv(SCREENPREP_ROOT = "/path/to/screenprep")
 
 screenprep::list_batches()
-#> [1] "042326" "121725"
+#> [1] "042326" "081626" "121725"
 
 screenprep::preprocess_batch("042326")
 ```

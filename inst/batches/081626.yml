@@ -1,0 +1,104 @@
+# Batch 081626_BE -- THE GLUCOSE ARM.
+#
+# WHAT THE MANUSCRIPT TAKES FROM THIS BATCH. One file:
+# CBE_GLU_afterGAL_min30min3fRP.qs, read by ms_final5/freeze/09_glucose_arm.R. That
+# fit runs over FOUR of the fourteen samples below:
+#
+#     Amp39_S1   t = 0      (the 48 h GALACTOSE sample -- the arm's t0 is a
+#                            galactose timepoint, not a glucose one)
+#     Amp45_S6   t = 48
+#     Amp47_S7   t = 72
+#     Amp50_S10  t = 96
+#
+# The batch carries other samples that this work does not use. They are listed
+# because they are in the sheet and a re-run parses the whole batch; their presence
+# here is not a claim that they are part of the paper.
+#
+# PROVENANCE IS DIFFERENT FROM THE OTHER TWO BATCHES. READ THIS.
+#
+# 121725 and 042326 were transcribed from their preprocess scripts. 081626 HAS NO
+# PREPROCESS SCRIPT -- it was never written, which is why this batch had no config
+# until 2026-11-10. What it does have is `data/081626_BE/sample.df.qs`, the sheet the
+# missing script saved on its way through, in qs2 format. Everything in the `samples`,
+# `regex`, `flash2` and `columns` sections below was READ OUT OF THAT FILE, not
+# inferred: sample names, order, experiment, timepoint labels, the regex and its
+# labels, the overlap bounds, and the guide/barcode flags.
+#
+# What the sheet does NOT record, and what is therefore ASSUMED from the two sibling
+# batches, is marked `assumed: true` below. The starcode parameters are the ones that
+# matter -- distance and dominance change which barcodes collapse together. Verify
+# them before trusting a re-run of this batch.
+
+batch: "081626"
+verified: false          # see `assumed` keys; batch_config() warns on load
+data_dir: "data/081626_BE"
+source_run: "/data0/yeast/shen/bcls25/out/"   # out.dir from the batch's own sample.df.qs
+
+array_file: "data/arrays/BE_array_101624.qs"
+struct: "GTTTTAGAGCTAGAAATAGCAAGTTAAAATAAGGCTAGTCCGTTATCAACTTGAAAAAGTGGCACCGAGTCGGTGGTGCTTTTTTTGTTTTTTATGTCT"
+
+flash2:                  # from sample.df.qs
+  min_overlap: 40
+  max_overlap: 200
+
+regex:                   # from sample.df.qs
+  parse_read2: false
+  pattern_r1: '^(.{6,12})GCAGT.*TGACC(.{20})(.*)(.{30})GTTTTAGAGCT.*$'
+  labels_r1: "UMI:gRNA:struct:barcode"
+  pattern_r2: ""
+  labels_r2: ""
+
+parse:                   # ASSUMED -- performance only, does not change output
+  assumed: true
+  chunk_records: 4.0e7
+  nthreads: 32
+  use_pigz: true
+  pigz_threads: 32
+
+starcode:                # ASSUMED -- THESE CHANGE RESULTS. Verify before re-running.
+  assumed: true
+  distance: 3
+  algorithm: "mp"
+  dominance: 5
+  threads: 8
+
+columns:                 # from sample.df.qs
+  guide: true
+  repTemp: false
+  barcode: true
+  barcode2: false
+  annotation: false
+
+# FOURTEEN SAMPLES, IN THE SHEET'S OWN ROW ORDER, which is not alphabetical and is
+# not the order the filenames sort in. Timepoint strings are verbatim from the sheet.
+#
+# T1_29_S1 IS A NAME COLLISION WITH BATCH 042326. Both batches have a sample called
+# T1_29_S1; the files are NOT the same (2,677,716,993 bytes here against
+# 2,675,582,100 there, and different content in the first 100 KB). Never resolve this
+# sample by name alone across batches. It is not one of the four the glucose fit uses.
+samples:
+  - {name: "T1_29_S1",  experiment: "CBE", timepoint: "72gluPreGal"}
+  - {name: "Amp39_S1",  experiment: "CBE", timepoint: "48gal"}      # glucose arm t=0
+  - {name: "Amp40_S2",  experiment: "CBE", timepoint: "48galFlu"}
+  - {name: "Amp41_S3",  experiment: "CBE", timepoint: "72gal"}
+  - {name: "Amp43_S4",  experiment: "CBE", timepoint: "96gal"}
+  - {name: "Amp44_S5",  experiment: "CBE", timepoint: "96galFlu"}
+  - {name: "Amp45_S6",  experiment: "CBE", timepoint: "48glu"}      # glucose arm t=48
+  - {name: "LC_46_S7",  experiment: "CBE", timepoint: "48gluFlu"}
+  - {name: "Amp47_S7",  experiment: "CBE", timepoint: "72glu"}      # glucose arm t=72
+  - {name: "Amp48_S8",  experiment: "CBE", timepoint: "72gluFlu"}
+  - {name: "Amp49_S9",  experiment: "CBE", timepoint: "72gluRec"}
+  - {name: "Amp50_S10", experiment: "CBE", timepoint: "96glu"}      # glucose arm t=96
+  - {name: "Amp51_S11", experiment: "CBE", timepoint: "96gluFlu"}
+  - {name: "Amp52_S12", experiment: "CBE", timepoint: "96gluRec"}
+
+# The four samples ms_final5 actually consumes, via
+# CBE_GLU_afterGAL_min30min3fRP.qs -> freeze/09_glucose_arm.R.
+manuscript_arm:
+  name: "GLUafterGAL"
+  samples: ["Amp39_S1", "Amp45_S6", "Amp47_S7", "Amp50_S10"]
+  t: [0, 48, 72, 96]
+
+# One experiment, so no 121725-style split between these two.
+tally_experiments: ["CBE"]
+merge_experiments: ["CBE"]

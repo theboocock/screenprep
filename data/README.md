@@ -31,7 +31,7 @@ batches, and the name is the warning. Nothing here changes that.
 **There are no FASTQs in any of these.** The `.R1.fst` is one deterministic parse
 below the raw reads and keeps every read, but it is not the raw data, and no journal
 will take it. The reads are on hoffman2: `/data0/yeast/shen/bcls20/out/` (121725),
-`bcls22/out/` (042326), and `bcls18/out/` for 081626 going by the batch dates —
-check that last one, it is inferred from the pattern, not recorded anywhere.
+`bcls22/out/` (042326), and `bcls25/out/` (081626). The last of those is not a
+guess: it is the `out.dir` recorded in that batch's own `sample.df.qs`.
 
 Until they are back, `verify_batch()` cannot run.
