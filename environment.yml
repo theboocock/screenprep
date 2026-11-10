@@ -1,0 +1,59 @@
+# Amplicon preprocessing: FASTQ -> .R1.fst -> .ecbarcodes.qs -> .tally.qs
+#
+#     conda env create -f environment.yml
+#     conda activate be_amplicon
+#
+# WHAT THIS IS AND IS NOT. It provides the three external binaries ampliconParser
+# shells out to, and nothing else. R IS NOT IN HERE. That is deliberate, and the
+# reason is one package: SEQTRIE IS NOT ON CONDA-FORGE. ampliconParser imports it
+# for the Levenshtein matching, so an R-in-conda environment would still have to
+# build it from source -- at which point it buys nothing over the R already on this
+# machine, where the whole stack is installed and working.
+#
+# (Checked 2026-11-10, so the next person does not have to: r-qs2 0.2.1,
+# r-stringfish 0.19.2, r-collapse 2.1.9, r-fst 0.9.8, r-fastmatch 1.1_8 and r-qs
+# 0.27.3 ARE all on conda-forge. r-seqtrie is the only hole. If it ever lands there,
+# a self-contained R-in-conda environment becomes worth building.)
+#
+# Use the system R; this environment supplies what the system R cannot.
+#
+# THE R SIDE, which this file cannot express:
+#
+#     remotes::install_github("joshsbloom/ampliconParser",
+#                             ref = "a6eb3d325a051d2a9e91ea0d0344beb5716446f5")
+#
+# That SHA is what produced the shipped .R1.fst and .tally.qs files -- it is the
+# GithubSHA1 recorded in the installed package's DESCRIPTION, built 2026-01-12 under
+# R 4.5.1. The local clone at projects/josh_github/amplicon_parsing_scripts/github/
+# ampliconParser is AHEAD of it (HEAD 4d06ed6, "BE experiment 081626 analyis"), so
+# installing from that working copy is not the same thing. Pin, or know why not.
+#
+# WHAT EACH BINARY IS FOR
+#   flash2     runFlash() -- merges R1 and R2 before parsing. The batch scripts call
+#              it with min overlap 40, max 200. Version 2.2.00 is what
+#              ampliconParser's DESCRIPTION asks for (it says 2.2.0; bioconda spells
+#              the same release 2.2.00).
+#   starcode   starcode_pairmap() -- barcode error correction, Levenshtein distance
+#              3, algorithm "mp", dominance 5. 1.4 is the requested version.
+#   seqtk      a SystemRequirement of the package. The two batch preprocess scripts
+#              in this tree never reach it -- it is used by paths they do not take --
+#              but it is here so the package's own requirements are satisfied.
+#              DESCRIPTION asks for 1.3-r106; bioconda's oldest is r75/r82/r93 and
+#              its newest is 1.5. Pinned to 1.5. IF A PARSE EVER DEPENDS ON SEQTK,
+#              THIS IS THE ONE LINE IN THIS FILE THAT IS NOT THE VERIFIED VERSION.
+#   pigz       fastq_split_regex_sf_chunked(use_pigz = TRUE, pigz_threads = 32).
+#              Already present system-wide at 2.6; pinned here so the environment
+#              does not depend on that.
+#
+# RESOURCES. The parse runs at chunk_records = 4e7 and nthreads = 32, and one sample
+# is ~2.7 GB of .R1.fst at 244 M reads. This is a big-memory, many-core job; it is
+# not going to work on a laptop unchanged.
+name: be_amplicon
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - flash2=2.2.00
+  - starcode=1.4
+  - seqtk=1.5
+  - pigz=2.6

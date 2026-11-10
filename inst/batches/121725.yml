@@ -1,0 +1,79 @@
+# Batch 121725_BE. Lifted verbatim from
+# 2025_jan/analysis/01_preprocessing/121725_BE/121825_preprocess.R, which remains the
+# provenance of every value here. Nothing in this file was re-derived or tidied.
+
+batch: "121725"
+data_dir: "data/121725_BE"          # relative to the pipeline repo root
+source_run: "/data0/yeast/shen/bcls20/out/"   # where the FASTQs came from (hoffman2)
+
+# The oligo array the guides are matched against, and the structural sequence the
+# consensus caller checks each read against.
+array_file: "data/arrays/BE_array_101624.qs"
+struct: "GTTTTAGAGCTAGAAATAGCAAGTTAAAATAAGGCTAGTCCGTTATCAACTTGAAAAAGTGGCACCGAGTCGGTGGTGCTTTTTTTGTTTTTTATGTCT"
+
+flash2:
+  min_overlap: 40
+  max_overlap: 200
+
+regex:
+  parse_read2: false
+  pattern_r1: '^(.{6,12})GCAGT.*TGACC(.{20})(.*)(.{30})GTTTTAGAGCT.*$'
+  labels_r1: "UMI:gRNA:struct:barcode"
+  pattern_r2: ""
+  labels_r2: ""
+
+parse:
+  chunk_records: 4.0e7
+  nthreads: 32
+  use_pigz: true
+  pigz_threads: 32
+
+starcode:
+  distance: 3
+  algorithm: "mp"
+  dominance: 5
+  threads: 8
+
+columns:
+  guide: true
+  repTemp: false
+  barcode: true
+  barcode2: false
+  annotation: false
+
+# THE SAMPLE SHEET IS EXPLICIT HERE, and the original derived it by globbing
+# *_R{1,2}_001.fastq.gz and then dropping the LAST name positionally
+# (`samples[-length(samples)]`). That drop is almost certainly "exclude Undetermined",
+# but it was written as an index, so re-globbing a differently-populated directory
+# would silently keep or drop the wrong sample. These twelve names are what
+# data/121725_BE/sample.df.qs actually holds, and `preprocess_batch()` checks the
+# glob against them rather than trusting either one alone.
+samples:
+  - {name: "LC_AMP_22_S1", experiment: "guide_depletion", timepoint: "72glu"}
+  - {name: "LC_AMP_23_S2", experiment: "guide_depletion", timepoint: "72gal"}
+  - {name: "LC_AMP_24_S3", experiment: "guide_depletion", timepoint: "96gal"}
+  - {name: "LC_AMP_25_S1", experiment: "ABE",             timepoint: "72glu"}
+  - {name: "LC_AMP_26_S2", experiment: "ABE",             timepoint: "48gal"}
+  - {name: "LC_AMP_27_S3", experiment: "ABE",             timepoint: "96gal"}
+  - {name: "LC_AMP_28_S4", experiment: "ABE",             timepoint: "120gal"}
+  - {name: "LC_AMP_29_S5", experiment: "CBE",             timepoint: "72glu"}
+  - {name: "LC_AMP_30_S6", experiment: "CBE",             timepoint: "24gal"}
+  - {name: "LC_AMP_31_S7", experiment: "CBE",             timepoint: "48gal"}
+  - {name: "LC_AMP_32_S8", experiment: "CBE",             timepoint: "72gal"}
+  - {name: "LC_AMP_33_S9", experiment: "CBE",             timepoint: "96gal"}
+
+# READ THIS BEFORE RE-RUNNING THE BATCH.
+#
+# The original script tallied only `names(sample.list)[1:2]`. split() orders
+# alphabetically, so that is ABE and CBE -- GUIDE_DEPLETION WAS SKIPPED at the
+# per-sample tally stage. The stage after it then merged ALL THREE experiments,
+# reading a guide_depletion/<sample>.tally.qs that this run never wrote. Those files
+# came from an earlier run, under conditions this script does not record.
+#
+# That is preserved here rather than fixed, because "tally everything" would NOT
+# reproduce the shipped files -- it would recompute guide_depletion from scratch and
+# the result might or might not match. Set this to the three experiments only when
+# you are deliberately rebuilding the batch end to end, and expect to verify
+# guide_depletion against something.
+tally_experiments: ["ABE", "CBE"]
+merge_experiments: ["ABE", "CBE", "guide_depletion"]

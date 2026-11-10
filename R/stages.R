@@ -1,0 +1,191 @@
+## The four stages, batch-invariant. These are the body of the two original
+## preprocess scripts with the per-batch values lifted out into inst/batches/.
+## The logic is unchanged, including the parts that look odd -- where it does, the
+## comment says why it is kept.
+
+#' @importFrom data.table .N :=
+NULL
+
+sample_array <- function(cfg) {
+  ot <- qs2::qs_read(cfg$array_file, nthreads = 8)
+  guides <- unlist(c(as.vector(ot$CBE$c.edits$guide),
+                     as.vector(ot$CBE$nc.edits$guide),
+                     as.vector(ot$rguides$rguides)))
+  names(guides) <- NULL
+  attr(ot, "uguides") <- guides
+  attr(ot, "utemps")  <- ""
+  attr(ot, "struct")  <- cfg$struct
+  ot
+}
+
+#' Stage 1: merge R1 and R2 with FLASH2
+#' @param cfg a [batch_config()]
+#' @export
+stage_merge_reads <- function(cfg) {
+  outdir <- file.path(cfg$out_dir, "processed")
+  dir.create(outdir, recursive = TRUE, showWarnings = FALSE)
+  for (s in cfg$sample_df$samples) {
+    message("[screenprep/flash2] ", s)
+    ampliconParser::runFlash(s, indir = paste0(cfg$data_dir, "/"),
+                             outdir = paste0(outdir, "/"),
+                             min.o = cfg$flash2$min_overlap,
+                             max.o = cfg$flash2$max_overlap)
+  }
+  invisible(TRUE)
+}
+
+#' Stage 2: parse merged reads into per-read tables
+#'
+#' Writes `<sample>.R1.fst` -- one row per read, with the UMI, gRNA, structural
+#' sequence and barcode pulled out by regex -- and `<sample>.raw.barcode.qs`, the
+#' barcode frequency table the error-correction stage consumes.
+#'
+#' @param cfg a [batch_config()]
+#' @export
+stage_parse_reads <- function(cfg) {
+  labels <- strsplit(cfg$regex$labels_r1, ":")[[1]]
+  for (s in cfg$sample_df$samples) {
+    message("[screenprep/parse] ", s)
+    ifile <- file.path(cfg$out_dir, "processed",
+                       paste0(s, ".extendedFrags.fastq.gz"))
+    if (!file.exists(ifile))
+      stop("screenprep: no merged FASTQ for ", s, ": ", ifile,
+           "\n  Run stage_merge_reads() first.", call. = FALSE)
+
+    dt <- ampliconParser::fastq_split_regex_sf_chunked(
+      fq            = ifile,
+      regex.pattern = cfg$regex$pattern_r1,
+      regex.labels  = labels,
+      chunk_records = cfg$parse$chunk_records,
+      nthreads      = cfg$parse$nthreads,
+      use_pigz      = cfg$parse$use_pigz,
+      pigz_threads  = cfg$parse$pigz_threads,
+      verbose       = TRUE)
+
+    for (ecol in intersect(c("barcode", "barcode2"), labels)) {
+      bcol <- collapse::fcount(dt[[ecol]])
+      names(bcol)[1] <- ecol
+      qs::qsave(bcol, file.path(cfg$out_dir, paste0(s, ".raw.", ecol, ".qs")),
+                preset = "high", nthreads = 4)
+    }
+    ampliconParser::saveFST(dt, file.path(cfg$out_dir, paste0(s, ".R1.fst")))
+  }
+  invisible(TRUE)
+}
+
+#' Stage 3: error-correct barcodes, per experiment
+#' @param cfg a [batch_config()]
+#' @export
+stage_correct_barcodes <- function(cfg) {
+  sdf <- cfg$sample_df
+  for (experiment in unique(sdf$experiment)) {
+    message("[screenprep/starcode] ", experiment)
+    s.sdf <- sdf$samples[sdf$experiment == experiment]
+    ctables <- list()
+    for (ecol in c("barcode", "barcode2")) {
+      if (!isTRUE(cfg$columns[[ecol]])) next
+      ctemp <- lapply(s.sdf, function(s)
+        qs::qread(file.path(cfg$out_dir, paste0(s, ".raw.", ecol, ".qs")),
+                  nthreads = 4))
+      if (length(ctemp) > 1) {
+        ctemp <- ampliconParser::sum_barcode_counts(ctemp, barcode_col = ecol,
+                                                    count_col = "N")
+        count_col <- "count"
+      } else {
+        ctemp <- data.table::as.data.table(ctemp[[1]])
+        count_col <- "N"
+      }
+      pairs <- ampliconParser::starcode_pairmap(
+        ctemp, barcode_col = "barcode", count_col = count_col,
+        distance = cfg$starcode$distance, algorithm = cfg$starcode$algorithm,
+        dominance = cfg$starcode$dominance, threads = cfg$starcode$threads)
+      ctemp$barcode.c <-
+        pairs$centroid[fastmatch::fmatch(ctemp$barcode, pairs$observed)]
+      ctables[[ecol]] <- ctemp
+    }
+    qs::qsave(ctables,
+              file.path(cfg$out_dir, paste0(experiment, ".ecbarcodes.qs")),
+              preset = "high", nthreads = 8)
+  }
+  invisible(TRUE)
+}
+
+#' Stage 4a: tally reads per sample
+#'
+#' Covers `cfg$tally_experiments`, NOT every experiment in the batch. For 121725
+#' that is ABE and CBE only -- see the note in its config. Widening it is a
+#' deliberate act, not a tidy-up.
+#'
+#' @param cfg a [batch_config()]
+#' @export
+stage_tally_samples <- function(cfg) {
+  sdf <- cfg$sample_df
+  for (experiment in cfg$tally_experiments) {
+    bcmaps <- qs::qread(
+      file.path(cfg$out_dir, paste0(experiment, ".ecbarcodes.qs")), nthreads = 8)
+    for (s in sdf$samples[sdf$experiment == experiment]) {
+      message("[screenprep/tally] ", s)
+      mfile <- file.path(cfg$out_dir, paste0(s, ".merged.fst"))
+      efile <- file.path(cfg$out_dir, paste0(s, ".R1.fst"))
+      dt <- ampliconParser::readFST(if (file.exists(mfile)) mfile else efile)
+
+      cols <- intersect(c("barcode", "barcode2"), names(dt))
+      if (length(cols)) dt <- dt[stats::complete.cases(dt[, ..cols])]
+      if (isTRUE(cfg$columns$barcode))
+        dt$barcode <- bcmaps$barcode$barcode.c[
+          fastmatch::fmatch(dt$barcode, bcmaps$barcode$barcode)]
+      if (isTRUE(cfg$columns$barcode2))
+        dt$barcode2 <- bcmaps$barcode2$barcode.c[
+          fastmatch::fmatch(dt$barcode2, bcmaps$barcode2$barcode)]
+
+      bc_cols <- names(dt)[!names(dt) %in% c("read_idx", "UMI")]
+      tR <- ampliconParser::tally_reads(dt, barcode_cols = bc_cols)
+      qs::qsave(tR, file.path(cfg$out_dir, paste0(s, ".tally.qs")),
+                preset = "high", nthreads = 8)
+    }
+  }
+  invisible(TRUE)
+}
+
+#' Stage 4b: one wide tally per experiment
+#'
+#' Keeps only gRNA:barcode pairs whose consensus structural sequence matches the
+#' expected one, then aggregates reads and UMIs and merges the samples wide.
+#'
+#' @param cfg a [batch_config()]
+#' @export
+stage_merge_tallies <- function(cfg) {
+  ot  <- sample_array(cfg)
+  sdf <- cfg$sample_df
+  for (experiment in cfg$merge_experiments) {
+    message("[screenprep/merge] ", experiment)
+    tally.list <- list()
+    for (s in sdf$samples[sdf$experiment == experiment]) {
+      f <- file.path(cfg$out_dir, paste0(s, ".tally.qs"))
+      if (!file.exists(f))
+        stop("screenprep: ", experiment, " is in merge_experiments but ", s,
+             " has no tally.\n  Either tally_experiments excludes it (check the ",
+             "batch config) or an earlier stage did not run.", call. = FALSE)
+      tt <- qs::qread(f, nthreads = 32)
+      tt$struct <- substr(tt$struct, 1, 99)
+      tt$gb <- paste0(tt$gRNA, ":", tt$barcode)
+      gsm <- ampliconParser::group_string_modes(
+        tt, group_col = "gb", string_cols = c("struct"), count_col = "UMIs")
+      gsm$struct.good <- fastmatch::fmatch(gsm$struct_mode, attr(ot, "struct"))
+      tt <- tt[tt$gb %in% gsm$gb[!is.na(gsm$struct.good)], ]
+      ## POSITIONAL, as in the original: columns 1 and 3:5 are gRNA, barcode, reads,
+      ## UMIs -- column 2 is struct, which has served its purpose above. Left
+      ## positional because that is what produced the shipped tallies; if
+      ## tally_reads() ever reorders its output this is where it breaks, loudly.
+      tt <- tt[, c(1, 3:5)]
+      tt <- tt[, .(reads = sum(reads, na.rm = TRUE),
+                   UMIs  = sum(UMIs,  na.rm = TRUE)), by = .(gRNA, barcode)]
+      tally.list[[s]] <- tt
+    }
+    mt <- ampliconParser::merge_list_full_wide_split(
+      tally.list, key = c("gRNA", "barcode"), value_cols = c("reads", "UMIs"))
+    qs::qsave(mt, file.path(cfg$out_dir, paste0(experiment, ".tally.qs")),
+              nthreads = 8)
+  }
+  invisible(TRUE)
+}

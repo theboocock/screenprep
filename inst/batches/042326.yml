@@ -1,0 +1,56 @@
+# Batch 042326_BE. Lifted verbatim from
+# 2025_jan/analysis/01_preprocessing/042326_BE/042326_preprocess.R.
+#
+# This batch and 121725 were run by two scripts that differ in FIVE hunks and nothing
+# else. Everything they share is now code; everything they differ in is in these two
+# files. If a third batch needs a sixth difference, it belongs here, not in a fork.
+
+batch: "042326"
+data_dir: "data/042326_BE"
+source_run: "/data0/yeast/shen/bcls22/out/"
+
+array_file: "data/arrays/BE_array_101624.qs"
+struct: "GTTTTAGAGCTAGAAATAGCAAGTTAAAATAAGGCTAGTCCGTTATCAACTTGAAAAAGTGGCACCGAGTCGGTGGTGCTTTTTTTGTTTTTTATGTCT"
+
+flash2:
+  min_overlap: 40
+  max_overlap: 200
+
+regex:
+  parse_read2: false
+  pattern_r1: '^(.{6,12})GCAGT.*TGACC(.{20})(.*)(.{30})GTTTTAGAGCT.*$'
+  labels_r1: "UMI:gRNA:struct:barcode"
+  pattern_r2: ""
+  labels_r2: ""
+
+parse:
+  chunk_records: 4.0e7
+  nthreads: 32
+  use_pigz: true
+  pigz_threads: 32
+
+starcode:
+  distance: 3
+  algorithm: "mp"
+  dominance: 5
+  threads: 8
+
+columns:
+  guide: true
+  repTemp: false
+  barcode: true
+  barcode2: false
+  annotation: false
+
+# No positional drop in this batch: the original kept every globbed sample.
+samples:
+  - {name: "T1_29_S1", experiment: "CBE", timepoint: "72glu"}
+  - {name: "T3_30_S2", experiment: "CBE", timepoint: "24gal"}
+  - {name: "T4_31_S3", experiment: "CBE", timepoint: "48gal"}
+  - {name: "T5_32_S4", experiment: "CBE", timepoint: "72gal"}
+  - {name: "T6_33_S5", experiment: "CBE", timepoint: "96gal"}
+
+# One experiment, so the [1:2] trap in 121725 has no analogue here: this batch did
+# tally and merge the same set.
+tally_experiments: ["CBE"]
+merge_experiments: ["CBE"]

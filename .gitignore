@@ -1,0 +1,9 @@
+# The batch datasets are symlinked in, not stored -- about 136 GB. The README that
+# says where they point IS tracked, so a fresh clone can recreate the links.
+data/*
+!data/README.md
+
+# Scratch from verify_batch()
+screenprep_verify_*/
+.Rproj.user/
+*.Rproj
