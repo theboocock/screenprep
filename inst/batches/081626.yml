@@ -50,7 +50,7 @@ regex:                   # from sample.df.qs
 
 parse:                   # ASSUMED -- performance only, does not change output
   assumed: true
-  chunk_records: 40000000   # 4e7; written out because YAML reads "4.0e7" as a string
+  chunk_records: 10000000   # reads per streamed piece: memory only, never the output (see stage_parse_reads). Written out because YAML reads "1e7" as a string
   nthreads: 32
   use_pigz: true
   pigz_threads: 32

@@ -40,6 +40,24 @@ stage_merge_reads <- function(cfg) {
 #' sequence and barcode pulled out by regex -- and `<sample>.raw.barcode.qs`, the
 #' barcode frequency table the error-correction stage consumes.
 #'
+#' STREAMED, ONE CHUNK ON DISK AT A TIME (2026-11-11). ampliconParser's
+#' fastq_split_regex_sf_chunked() parses in chunks but keeps every chunk as R character
+#' columns and rbindlist()s them at the end, so a whole sample sits in memory as text,
+#' twice; the 042326 parse reached 156 GB on a 280M-read sample and was OOM-killed.
+#' Here the merged FASTQ is split into pieces of `parse$chunk_records` reads, the
+#' UNCHANGED parser runs on one piece at a time, and each piece is written to disk.
+#' The final table is then assembled column by column as factor codes, never as text.
+#'
+#' The output is the same as the one-shot version, by construction:
+#'   * read_idx: the parser numbers reads from 1 within its input, so each piece's
+#'     indices are shifted by the reads before it; pieces are exactly chunk_records
+#'     reads, the same slices the parser itself takes.
+#'   * factor levels: ampliconParser::saveFST() factors with collapse::qF(), whose
+#'     levels are the sorted unique values. The sorted union of each piece's unique
+#'     values is that set, sorted the same way.
+#'   * barcode counts: collapse::fcount() returns values in first-appearance order with
+#'     their counts, which is funique() of the factor codes plus a tabulation.
+#'
 #' @param cfg a [batch_config()]
 #' @export
 stage_parse_reads <- function(cfg) {
@@ -51,25 +69,74 @@ stage_parse_reads <- function(cfg) {
     if (!file.exists(ifile))
       stop("screenprep: no merged FASTQ for ", s, ": ", ifile,
            "\n  Run stage_merge_reads() first.", call. = FALSE)
-
-    dt <- ampliconParser::fastq_split_regex_sf_chunked(
-      fq            = ifile,
-      regex.pattern = cfg$regex$pattern_r1,
-      regex.labels  = labels,
-      chunk_records = cfg$parse$chunk_records,
-      nthreads      = cfg$parse$nthreads,
-      use_pigz      = cfg$parse$use_pigz,
-      pigz_threads  = cfg$parse$pigz_threads,
-      verbose       = TRUE)
-
-    for (ecol in intersect(c("barcode", "barcode2"), labels)) {
-      bcol <- collapse::fcount(dt[[ecol]])
-      names(bcol)[1] <- ecol
-      qs::qsave(bcol, file.path(cfg$out_dir, paste0(s, ".raw.", ecol, ".qs")),
-                preset = "high", nthreads = 4)
-    }
-    ampliconParser::saveFST(dt, file.path(cfg$out_dir, paste0(s, ".R1.fst")))
+    parse_streamed(ifile, s, labels, cfg)
   }
+  invisible(TRUE)
+}
+
+## One sample: split -> parse each piece -> assemble factors -> write .R1.fst and
+## .raw.<barcode>.qs. Work files go under <out_dir>/parse_tmp_<sample>/ and are removed.
+parse_streamed <- function(ifile, s, labels, cfg) {
+  chunk <- as.integer(cfg$parse$chunk_records)
+  tmp <- file.path(cfg$out_dir, paste0("parse_tmp_", s))
+  unlink(tmp, recursive = TRUE); dir.create(tmp, recursive = TRUE)
+  on.exit(unlink(tmp, recursive = TRUE), add = TRUE)
+
+  ## 1. pieces of exactly `chunk` reads (4 lines each), compressed on the way out
+  pt <- as.integer(cfg$parse$pigz_threads)
+  cmd <- sprintf("pigz -dc -p %d %s | split -d -a 5 -l %.0f --filter='pigz -1 -p %d > $FILE.fastq.gz' - %s",
+                 pt, shQuote(ifile), 4 * chunk, pt, shQuote(file.path(tmp, "piece_")))
+  if (system(cmd) != 0) stop("screenprep: splitting ", ifile, " failed", call. = FALSE)
+  pieces <- sort(list.files(tmp, pattern = "^piece_[0-9]+\\.fastq\\.gz$", full.names = TRUE))
+
+  ## 2. parse each piece with the unchanged parser; keep only what assembly needs
+  parts <- character(0); uniq <- setNames(vector("list", length(labels)), labels)
+  offset <- 0L; n_rows <- 0L
+  for (k in seq_along(pieces)) {
+    n_k <- as.integer(system(sprintf("pigz -dc %s | wc -l", shQuote(pieces[k])), intern = TRUE)) %/% 4L
+    dt <- ampliconParser::fastq_split_regex_sf_chunked(
+      fq = pieces[k], regex.pattern = cfg$regex$pattern_r1, regex.labels = labels,
+      chunk_records = chunk, nthreads = cfg$parse$nthreads, use_pigz = cfg$parse$use_pigz,
+      pigz_threads = cfg$parse$pigz_threads, verbose = FALSE)
+    data.table::set(dt, j = "read_idx", value = dt$read_idx + offset)
+    for (l in labels) uniq[[l]] <- collapse::funique(c(uniq[[l]], collapse::funique(dt[[l]])))
+    part <- file.path(tmp, sprintf("part_%05d.fst", k))
+    fst::write_fst(dt, part, compress = 50)
+    parts <- c(parts, part); n_rows <- n_rows + nrow(dt)
+    message(sprintf("[screenprep/parse] %s piece %d/%d: %s reads, %s matched",
+                    s, k, length(pieces), format(n_k, big.mark = ","),
+                    format(nrow(dt), big.mark = ",")))
+    offset <- offset + n_k
+    rm(dt); invisible(gc())
+  }
+
+  ## 3. assemble: read_idx, then each label column as factor codes against the
+  ##    levels collapse::qF() would have chosen for the whole column
+  out <- data.table::data.table(read_idx = unlist(lapply(parts, function(p)
+    fst::read_fst(p, columns = "read_idx")$read_idx), use.names = FALSE))
+  for (l in labels) {
+    lev <- levels(collapse::qF(uniq[[l]]))
+    codes <- integer(n_rows); at <- 0L
+    for (p in parts) {
+      x <- fst::read_fst(p, columns = l)[[1]]
+      codes[at + seq_along(x)] <- match(x, lev)
+      at <- at + length(x); rm(x)
+    }
+    data.table::set(out, j = l, value = structure(codes, levels = lev, class = "factor"))
+    uniq[[l]] <- NULL; invisible(gc())
+  }
+
+  ## barcode frequency tables, as collapse::fcount() on the text column would give
+  for (ecol in intersect(c("barcode", "barcode2"), labels)) {
+    f <- out[[ecol]]; codes <- unclass(f); u <- collapse::funique(codes)
+    N <- tabulate(codes, nbins = nlevels(f))[u]
+    N[is.na(u)] <- sum(is.na(codes))   # fcount() counts a missing value as its own row
+    bcol <- data.frame(x = levels(f)[u], N = N)
+    names(bcol)[1] <- ecol
+    qs::qsave(bcol, file.path(cfg$out_dir, paste0(s, ".raw.", ecol, ".qs")),
+              preset = "high", nthreads = 4)
+  }
+  fst::write_fst(out, file.path(cfg$out_dir, paste0(s, ".R1.fst")), compress = 100)
   invisible(TRUE)
 }
 
