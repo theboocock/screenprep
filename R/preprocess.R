@@ -27,7 +27,7 @@ preprocess_batch <- function(batch, root = Sys.getenv("SCREENPREP_ROOT", ""),
   cfg <- batch_config(batch, root = root, out_dir = out_dir)
 
   message("[screenprep] batch ", cfg$batch,
-          "  reads from ", cfg$data_dir,
+          "  FASTQs from ", cfg$fastq_dir, "\n[screenprep] batch dir   ", cfg$data_dir,
           if (!identical(cfg$out_dir, cfg$data_dir))
             paste0("\n[screenprep] writes to  ", cfg$out_dir) else "")
   if (validate_samples && "merge_reads" %in% stages) check_samples(cfg)

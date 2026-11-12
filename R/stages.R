@@ -26,7 +26,7 @@ stage_merge_reads <- function(cfg) {
   dir.create(outdir, recursive = TRUE, showWarnings = FALSE)
   for (s in cfg$sample_df$samples) {
     message("[screenprep/flash2] ", s)
-    ampliconParser::runFlash(s, indir = paste0(cfg$data_dir, "/"),
+    ampliconParser::runFlash(s, indir = paste0(cfg$fastq_dir, "/"),
                              outdir = paste0(outdir, "/"),
                              min.o = cfg$flash2$min_overlap,
                              max.o = cfg$flash2$max_overlap)

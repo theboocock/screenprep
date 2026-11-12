@@ -22,7 +22,8 @@ list_batches <- function() {
 #' @return a list, with `data_dir`, `out_dir` and `array_file` as absolute paths
 #' @export
 batch_config <- function(batch, root = Sys.getenv("SCREENPREP_ROOT", ""),
-                         out_dir = NULL) {
+                         out_dir = NULL,
+                         fastq_root = Sys.getenv("SCREENPREP_FASTQ_ROOT", "")) {
   f <- system.file("batches", paste0(batch, ".yml"), package = "screenprep")
   ## An unknown batch is the error worth having. 081626 reaches here and stops,
   ## which is the whole reason these are files rather than scripts: the batch with
@@ -44,6 +45,15 @@ batch_config <- function(batch, root = Sys.getenv("SCREENPREP_ROOT", ""),
   cfg$root      <- normalizePath(root)
   cfg$data_dir  <- file.path(cfg$root, cfg$data_dir)
   cfg$array_file <- file.path(cfg$root, cfg$array_file)
+  ## WHERE THE FASTQs ARE. The originals globbed them out of the batch directory, but
+  ## they were never kept there -- they live with the sequencing run, which each config
+  ## records as `source_run` (".../bcls22/out/" on hoffman2). A local copy keeps that
+  ## run layout under one root, so `fastq_root` + "bcls22/out" finds it. Unset, the batch
+  ## directory is searched, as the originals did.
+  cfg$fastq_dir <- if (nzchar(fastq_root)) {
+    run <- sub("^.*/([^/]+/[^/]+)/?$", "\\1", cfg$source_run)
+    file.path(path.expand(fastq_root), run)
+  } else cfg$data_dir
   cfg$out_dir   <- if (is.null(out_dir)) cfg$data_dir else {
     dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
     normalizePath(out_dir)
@@ -92,11 +102,12 @@ batch_config <- function(batch, root = Sys.getenv("SCREENPREP_ROOT", ""),
 #' @return invisibly, the globbed sample names
 #' @export
 check_samples <- function(cfg) {
-  fq <- list.files(cfg$data_dir, pattern = "_R\\d_001[.]fastq[.]gz$")
+  fq <- list.files(cfg$fastq_dir, pattern = "_R\\d_001[.]fastq[.]gz$")
   if (!length(fq))
-    stop("screenprep: no FASTQs in ", cfg$data_dir, ".\n",
-         "  They were not kept locally; ", cfg$source_run,
-         " on hoffman2 is where this batch came from.", call. = FALSE)
+    stop("screenprep: no FASTQs in ", cfg$fastq_dir, ".\n",
+         "  This batch came from ", cfg$source_run, " on hoffman2. Point ",
+         "$SCREENPREP_FASTQ_ROOT at the directory holding a copy of that run.",
+         call. = FALSE)
 
   globbed <- sort(unique(sub("_R\\d_001[.]fastq[.]gz$", "", fq)))
   listed  <- sort(cfg$sample_df$samples)
