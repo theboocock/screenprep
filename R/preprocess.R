@@ -54,22 +54,49 @@ preprocess_batch <- function(batch, root = Sys.getenv("SCREENPREP_ROOT", ""),
 #' @param batch batch id
 #' @param root the screenprep checkout
 #' @param scratch a directory to run into; must not be the batch directory
-#' @param stages which stages to run before comparing
+#' @param stages which stages to run before comparing. Starting after
+#'   `parse_reads` -- e.g. `c("correct_barcodes", "tally_samples",
+#'   "merge_tallies")` -- verifies from the shipped read-level outputs down,
+#'   without FASTQs: the shipped `.R1.fst` and `.raw.barcode.qs` are symlinked into
+#'   `scratch` as inputs, and only the files the run itself writes are compared.
 #' @return a data.frame, one row per artefact, with `status` in
 #'   "identical", "differs", "missing"
 #' @export
 verify_batch <- function(batch, root = Sys.getenv("SCREENPREP_ROOT", ""),
                          scratch = tempfile("screenprep_verify_"),
                          stages = names(STAGES)) {
+  stages <- match.arg(stages, names(STAGES), several.ok = TRUE)
   cfg0 <- batch_config(batch, root = root)
-  if (normalizePath(dirname(scratch), mustWork = FALSE) == cfg0$data_dir)
+  scratch <- normalizePath(scratch, mustWork = FALSE)
+  real_data <- normalizePath(cfg0$data_dir)
+  if (identical(scratch, real_data) ||
+      identical(normalizePath(dirname(scratch), mustWork = FALSE), real_data))
     stop("screenprep: verify into a scratch directory, not the batch directory.",
          call. = FALSE)
+  dir.create(scratch, recursive = TRUE, showWarnings = FALSE)
 
-  preprocess_batch(batch, root = root, out_dir = scratch, stages = stages)
+  ## Seed the inputs of the first stage run. Inputs are read from out_dir, so a run
+  ## that starts partway down must find the shipped upstream files there.
+  first <- match(stages[1], names(STAGES))
+  seeds <- c(if (first > match("parse_reads", names(STAGES)))
+               "[.](R1[.]fst|raw[.]barcode2?[.]qs)$",
+             if (first > match("correct_barcodes", names(STAGES)))
+               "[.]ecbarcodes[.]qs$",
+             if (first > match("tally_samples", names(STAGES)))
+               "^[^.]+_S[0-9]+[.]tally[.]qs$")
+  seeded <- character(0)
+  for (p in seeds) {
+    fs <- list.files(cfg0$data_dir, pattern = p)
+    file.symlink(file.path(cfg0$data_dir, fs), file.path(scratch, fs))
+    seeded <- c(seeded, fs)
+  }
+
+  preprocess_batch(batch, root = root, out_dir = scratch, stages = stages,
+                   validate_samples = first == 1L)
 
   shipped <- list.files(cfg0$data_dir,
                         pattern = "[.](R1[.]fst|tally[.]qs|ecbarcodes[.]qs)$")
+  shipped <- setdiff(shipped, seeded)
   out <- lapply(shipped, function(f) {
     a <- file.path(cfg0$data_dir, f)
     b <- file.path(scratch, f)
