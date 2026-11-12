@@ -66,6 +66,19 @@ batch_config <- function(batch, root = Sys.getenv("SCREENPREP_ROOT", ""),
     stop("screenprep: batch '", batch, "' config is missing: ",
          paste(miss, collapse = ", "), call. = FALSE)
 
+  ## NUMERIC SETTINGS MUST BE NUMBERS. YAML 1.1 reads "4.0e7" (no sign on the exponent)
+  ## as a STRING, and that reached ampliconParser as chunk_records = "4.0e7" and failed
+  ## forty minutes in, after the merge stage. Checked here so a bad config fails on load.
+  num <- list(flash2 = c("min_overlap", "max_overlap"),
+              parse = c("chunk_records", "nthreads", "pigz_threads"),
+              starcode = c("distance", "dominance", "threads"))
+  for (sec in names(num)) for (k in num[[sec]]) {
+    v <- cfg[[sec]][[k]]
+    if (!is.null(v) && !is.numeric(v))
+      stop("screenprep: batch '", batch, "' ", sec, "$", k, " must be a number, got \"",
+           v, "\". (YAML reads 4.0e7 as text; write 40000000 or 4.0e+7.)", call. = FALSE)
+  }
+
   cfg$sample_df <- data.frame(
     samples    = vapply(cfg$samples, `[[`, "", "name"),
     experiment = vapply(cfg$samples, `[[`, "", "experiment"),

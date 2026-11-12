@@ -24,7 +24,7 @@ regex:
   labels_r2: ""
 
 parse:
-  chunk_records: 4.0e7
+  chunk_records: 40000000   # 4e7; written out because YAML reads "4.0e7" as a string
   nthreads: 32
   use_pigz: true
   pigz_threads: 32
