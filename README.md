@@ -6,7 +6,9 @@ model, and two steps above `ms_final5`, which writes the paper.
 
 The read parsing itself is **not** here — that is
 [`ampliconParser`](https://github.com/joshsbloom/ampliconParser) (Josh Bloom), pinned
-in `DESCRIPTION` to the SHA that produced the shipped files. What is here is the
+in `DESCRIPTION` to the SHA that produced the shipped files. It is installed from a
+private fork, `theboocock/ampliconParser`, whose `be-manuscript` branch holds exactly that
+commit, so the version this work depends on is under our control. What is here is the
 per-batch **definition of the experiment**: amplicon structure, sample sheet,
 timepoints, merge and error-correction parameters, as data in `inst/batches/`.
 
@@ -57,7 +59,7 @@ conda activate be_amplicon
 ```
 
 ```r
-remotes::install_github("joshsbloom/ampliconParser",
+remotes::install_github("theboocock/ampliconParser",
                         ref = "a6eb3d325a051d2a9e91ea0d0344beb5716446f5")
 R CMD INSTALL .
 ```

@@ -19,7 +19,7 @@
 #
 # THE R SIDE, which this file cannot express:
 #
-#     remotes::install_github("joshsbloom/ampliconParser",
+#     remotes::install_github("theboocock/ampliconParser",
 #                             ref = "a6eb3d325a051d2a9e91ea0d0344beb5716446f5")
 #
 # That SHA is what produced the shipped .R1.fst and .tally.qs files -- it is the

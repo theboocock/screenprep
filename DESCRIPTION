@@ -25,6 +25,6 @@ Imports:
     qs2,
     yaml
 Remotes:
-    joshsbloom/ampliconParser@a6eb3d325a051d2a9e91ea0d0344beb5716446f5
+    theboocock/ampliconParser@a6eb3d325a051d2a9e91ea0d0344beb5716446f5
 SystemRequirements: flash2 (2.2.00), starcode (1.4), pigz; see environment.yml
 RoxygenNote: 7.3.2
