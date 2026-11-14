@@ -234,12 +234,8 @@ stage_merge_tallies <- function(cfg) {
              " has no tally.\n  Either tally_experiments excludes it (check the ",
              "batch config) or an earlier stage did not run.", call. = FALSE)
       tt <- qs::qread(f, nthreads = 32)
-      tt$struct <- substr(tt$struct, 1, 99)
-      tt$gb <- paste0(tt$gRNA, ":", tt$barcode)
-      gsm <- ampliconParser::group_string_modes(
-        tt, group_col = "gb", string_cols = c("struct"), count_col = "UMIs")
-      gsm$struct.good <- fastmatch::fmatch(gsm$struct_mode, attr(ot, "struct"))
-      tt <- tt[tt$gb %in% gsm$gb[!is.na(gsm$struct.good)], ]
+      data.table::setDT(tt)
+      tt <- good_struct_rows(tt, attr(ot, "struct"))
       ## POSITIONAL, as in the original: columns 1 and 3:5 are gRNA, barcode, reads,
       ## UMIs -- column 2 is struct, which has served its purpose above. Left
       ## positional because that is what produced the shipped tallies; if
@@ -248,11 +244,54 @@ stage_merge_tallies <- function(cfg) {
       tt <- tt[, .(reads = sum(reads, na.rm = TRUE),
                    UMIs  = sum(UMIs,  na.rm = TRUE)), by = .(gRNA, barcode)]
       tally.list[[s]] <- tt
+      rm(tt); gc()
     }
-    mt <- ampliconParser::merge_list_full_wide_split(
-      tally.list, key = c("gRNA", "barcode"), value_cols = c("reads", "UMIs"))
+    mt <- merge_wide(tally.list, key = c("gRNA", "barcode"),
+                     value_cols = c("reads", "UMIs"))
+    rm(tally.list); gc()
     qs::qsave(mt, file.path(cfg$out_dir, paste0(experiment, ".tally.qs")),
               nthreads = 8)
+    rm(mt); gc()
   }
   invisible(TRUE)
+}
+
+## Rows of one sample's tally whose gRNA:barcode pair has, as its UMI-weighted modal
+## struct (first 99 bases; ties to the lowest string, C locale), an expected struct.
+## Same rows as ampliconParser::group_string_modes() on a pasted "gRNA:barcode" key,
+## without the per-row key strings or the .SD[1L] per group.
+good_struct_rows <- function(tt, structs) {
+  data.table::set(tt, j = "struct", value = substr(tt$struct, 1, 99))
+  cnt <- tt[!is.na(struct), .(gRNA, barcode, struct, w = UMIs)]
+  cnt[is.na(w), w := 0]
+  cnt <- cnt[, .(N = sum(w)), by = .(gRNA, barcode, struct)]
+  data.table::setorder(cnt, gRNA, barcode, -N, struct)
+  cnt <- cnt[!duplicated(cnt, by = c("gRNA", "barcode"))]
+  good <- cnt[!is.na(fastmatch::fmatch(struct, structs)), .(gRNA, barcode)]
+  rm(cnt)
+  keep <- !is.na(good[tt, on = c("gRNA", "barcode"), which = TRUE, mult = "first"])
+  tt[keep]
+}
+
+## Samples merged wide on `key`, one table per value column, 0 where a sample lacks a
+## key; rows sorted and keyed on `key`, sample columns in list order. Same result as
+## ampliconParser::merge_list_full_wide_split() on tables already unique on `key`,
+## filled column by column instead of via one long rbindlist + dcast.
+merge_wide <- function(tl, key, value_cols) {
+  stopifnot(!is.null(names(tl)),
+            all(vapply(tl, function(d) !anyDuplicated(d, by = key), TRUE)))
+  keys <- unique(data.table::rbindlist(lapply(tl, function(d) d[, ..key])))
+  data.table::setkeyv(keys, key)
+  out <- stats::setNames(lapply(value_cols, function(v) data.table::copy(keys)),
+                         value_cols)
+  for (v in value_cols) {
+    type <- if (all(vapply(tl, function(d) is.integer(d[[v]]), TRUE))) "integer" else "double"
+    for (s in names(tl)) {
+      d <- tl[[s]]
+      col <- vector(type, nrow(keys))
+      col[keys[d, on = key, which = TRUE]] <- d[[v]]
+      data.table::set(out[[v]], j = s, value = col)
+    }
+  }
+  out
 }
