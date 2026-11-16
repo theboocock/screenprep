@@ -6,6 +6,7 @@
 # files. If a third batch needs a sixth difference, it belongs here, not in a fork.
 
 batch: "042326"
+verified: true           # FASTQ -> tally reproduced 2026-11-12 (README, Verifying)
 data_dir: "data/042326_BE"
 source_run: "/data0/yeast/shen/bcls22/out/"
 

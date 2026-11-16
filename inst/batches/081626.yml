@@ -24,13 +24,15 @@
 # inferred: sample names, order, experiment, timepoint labels, the regex and its
 # labels, the overlap bounds, and the guide/barcode flags.
 #
-# What the sheet does NOT record, and what is therefore ASSUMED from the two sibling
-# batches, is marked `assumed: true` below. The starcode parameters are the ones that
-# matter -- distance and dominance change which barcodes collapse together. Verify
-# them before trusting a re-run of this batch.
+# What the sheet does NOT record -- the `parse` and `starcode` sections -- was taken
+# from the two sibling batches. VERIFIED 2026-11-13 by re-running this batch from the
+# FASTQs (bcls25) with these values: CBE.tally.qs identical() to the shipped file;
+# the 14 per-sample tallies and CBE.ecbarcodes.qs equal in content (row order differs,
+# from flash2 threading). So the starcode parameters below are the ones that made the
+# shipped data, confirmed by output rather than by record.
 
 batch: "081626"
-verified: false          # see `assumed` keys; batch_config() warns on load
+verified: true           # FASTQ -> tally reproduced 2026-11-13; see header
 data_dir: "data/081626_BE"
 source_run: "/data0/yeast/shen/bcls25/out/"   # out.dir from the batch's own sample.df.qs
 
@@ -48,15 +50,13 @@ regex:                   # from sample.df.qs
   pattern_r2: ""
   labels_r2: ""
 
-parse:                   # ASSUMED -- performance only, does not change output
-  assumed: true
+parse:                   # from the sibling batches; performance only, does not change output
   chunk_records: 10000000   # reads per streamed piece: memory only, never the output (see stage_parse_reads). Written out because YAML reads "1e7" as a string
   nthreads: 32
   use_pigz: true
   pigz_threads: 32
 
-starcode:                # ASSUMED -- THESE CHANGE RESULTS. Verify before re-running.
-  assumed: true
+starcode:                # from the sibling batches; confirmed by the 2026-11-13 reproduction
   distance: 3
   algorithm: "mp"
   dominance: 5

@@ -26,13 +26,10 @@ It has a config now, and not by guesswork. That batch kept `sample.df.qs`, the s
 the missing script saved on its way through, so the sample names, their order, the
 timepoints, the regex, the overlap bounds and the column flags were **read back out
 of it**. What the sheet does not record — the starcode parameters, which change which
-barcodes collapse — is marked `assumed: true`, and the batch is `verified: false`:
-
-```r
-screenprep::batch_config("081626")
-#> Warning: screenprep: batch '081626' is NOT verified.
-#>   Assumed, not recorded: parse, starcode. See inst/batches/081626.yml.
-```
+barcodes collapse — was taken from the two sibling batches, and then **confirmed by
+output**: re-run from the FASTQs on 2026-11-13, the batch's merged `CBE.tally.qs` is
+`identical()` to the shipped one (see *Verifying*). The config is marked
+`verified: true`.
 
 A batch with no config at all still fails by name rather than silently:
 
@@ -97,10 +94,22 @@ Five stages, run in this order, each resumable on its own:
 screenprep::verify_batch("042326")     # runs into scratch, compares to what is shipped
 ```
 
-**This has not been run.** It cannot be until the FASTQs are back from hoffman2 —
-nothing here can regenerate a `.R1.fst` from a `.R1.fst`. Until then the package is
-a faithful-by-inspection refactor, not a verified one. 042326 is the batch to verify
-with: five samples, one experiment, no positional drop.
+**All three batches have been run from FASTQ and match what is shipped** (2026-11-12/13,
+FASTQs under `$SCREENPREP_FASTQ_ROOT`):
+
+| batch | merged `<experiment>.tally.qs` | per-sample tallies, `.ecbarcodes.qs` |
+|---|---|---|
+| 042326 | `identical()` | same content, row order differs |
+| 121725 | `identical()` (ABE, CBE, guide_depletion) | same content, row order differs |
+| 081626 | `identical()` | same content, row order differs |
+
+Row order differs because FLASH2 merges reads on several threads and writes them in
+whatever order they finish; nothing downstream of the merged tally depends on it.
+121725 was verified with `tally_experiments` widened to all three experiments, so
+`guide_depletion` was rebuilt from FASTQ too; its config is unchanged.
+
+Peak memory is in the parse (up to 50 GB for the largest sample) and the merge (23 GB
+for 042326, 56 GB for 081626).
 
 `.R1.fst` is compared by hash; the `.qs` files by reading both and testing
 `all.equal()`, because qs embeds compression state that is not guaranteed

@@ -3,6 +3,7 @@
 # provenance of every value here. Nothing in this file was re-derived or tidied.
 
 batch: "121725"
+verified: true           # FASTQ -> tally reproduced 2026-11-13 (README, Verifying)
 data_dir: "data/121725_BE"          # relative to the pipeline repo root
 source_run: "/data0/yeast/shen/bcls20/out/"   # where the FASTQs came from (hoffman2)
 
