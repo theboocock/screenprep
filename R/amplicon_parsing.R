@@ -17,9 +17,19 @@
 ## in the pipeline than the code the published tallies were built with.
 ##
 ## Verified: all nine are byte-identical in body and formals to ampliconParser 0.1 as
-## installed. That is equivalence to the pinned package, NOT an end-to-end rerun; no
-## tally has been rebuilt from .R1.fst and compared. The inputs for that are local
-## (screenprep/data/*/*.R1.fst and 2025_jan/data/*/*.tally.qs) if it is ever wanted.
+## installed, which is the pinned build. That is equivalence to the pinned package,
+## not an end-to-end rerun of a batch.
+##
+## Separately, on 042326_BE/T1_29_S1.R1.fst (244,084,957 reads), readFST() and
+## tally_reads() returned output identical() to upstream's, 47,052,662 tally rows. That
+## run used the `main` copy, before this file was re-extracted from the pinned commit --
+## so it is evidence that the main/be-manuscript divergence in tally_reads() is inert
+## for the way screenprep calls it (umi_col defaults to "UMI", so the extra is.null()
+## branch never fires), not evidence about the code now in this file. The code now in
+## this file needs no data test: it IS the pinned code.
+##
+## sum_barcode_counts() and the four FASTQ-stage functions are untested on data. The
+## former needs two or more tables; the latter need FASTQs, which are on hoffman2.
 
 #' Chunked FASTQ splitter with multithreaded regex capture (stringfish)
 #'
