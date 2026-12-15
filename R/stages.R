@@ -26,7 +26,7 @@ stage_merge_reads <- function(cfg) {
   dir.create(outdir, recursive = TRUE, showWarnings = FALSE)
   for (s in cfg$sample_df$samples) {
     message("[screenprep/flash2] ", s)
-    ampliconParser::runFlash(s, indir = paste0(cfg$fastq_dir, "/"),
+    runFlash(s, indir = paste0(cfg$fastq_dir, "/"),
                              outdir = paste0(outdir, "/"),
                              min.o = cfg$flash2$min_overlap,
                              max.o = cfg$flash2$max_overlap)
@@ -52,7 +52,7 @@ stage_merge_reads <- function(cfg) {
 #'   * read_idx: the parser numbers reads from 1 within its input, so each piece's
 #'     indices are shifted by the reads before it; pieces are exactly chunk_records
 #'     reads, the same slices the parser itself takes.
-#'   * factor levels: ampliconParser::saveFST() factors with collapse::qF(), whose
+#'   * factor levels: saveFST() factors with collapse::qF(), whose
 #'     levels are the sorted unique values. The sorted union of each piece's unique
 #'     values is that set, sorted the same way.
 #'   * barcode counts: collapse::fcount() returns values in first-appearance order with
@@ -94,7 +94,7 @@ parse_streamed <- function(ifile, s, labels, cfg) {
   offset <- 0L; n_rows <- 0L
   for (k in seq_along(pieces)) {
     n_k <- as.integer(system(sprintf("pigz -dc %s | wc -l", shQuote(pieces[k])), intern = TRUE)) %/% 4L
-    dt <- ampliconParser::fastq_split_regex_sf_chunked(
+    dt <- fastq_split_regex_sf_chunked(
       fq = pieces[k], regex.pattern = cfg$regex$pattern_r1, regex.labels = labels,
       chunk_records = chunk, nthreads = cfg$parse$nthreads, use_pigz = cfg$parse$use_pigz,
       pigz_threads = cfg$parse$pigz_threads, verbose = FALSE)
@@ -155,14 +155,14 @@ stage_correct_barcodes <- function(cfg) {
         qs::qread(file.path(cfg$out_dir, paste0(s, ".raw.", ecol, ".qs")),
                   nthreads = 4))
       if (length(ctemp) > 1) {
-        ctemp <- ampliconParser::sum_barcode_counts(ctemp, barcode_col = ecol,
+        ctemp <- sum_barcode_counts(ctemp, barcode_col = ecol,
                                                     count_col = "N")
         count_col <- "count"
       } else {
         ctemp <- data.table::as.data.table(ctemp[[1]])
         count_col <- "N"
       }
-      pairs <- ampliconParser::starcode_pairmap(
+      pairs <- starcode_pairmap(
         ctemp, barcode_col = "barcode", count_col = count_col,
         distance = cfg$starcode$distance, algorithm = cfg$starcode$algorithm,
         dominance = cfg$starcode$dominance, threads = cfg$starcode$threads)
@@ -194,7 +194,7 @@ stage_tally_samples <- function(cfg) {
       message("[screenprep/tally] ", s)
       mfile <- file.path(cfg$out_dir, paste0(s, ".merged.fst"))
       efile <- file.path(cfg$out_dir, paste0(s, ".R1.fst"))
-      dt <- ampliconParser::readFST(if (file.exists(mfile)) mfile else efile)
+      dt <- readFST(if (file.exists(mfile)) mfile else efile)
 
       cols <- intersect(c("barcode", "barcode2"), names(dt))
       if (length(cols)) dt <- dt[stats::complete.cases(dt[, ..cols])]
@@ -206,7 +206,7 @@ stage_tally_samples <- function(cfg) {
           fastmatch::fmatch(dt$barcode2, bcmaps$barcode2$barcode)]
 
       bc_cols <- names(dt)[!names(dt) %in% c("read_idx", "UMI")]
-      tR <- ampliconParser::tally_reads(dt, barcode_cols = bc_cols)
+      tR <- tally_reads(dt, barcode_cols = bc_cols)
       qs::qsave(tR, file.path(cfg$out_dir, paste0(s, ".tally.qs")),
                 preset = "high", nthreads = 8)
     }
@@ -258,7 +258,7 @@ stage_merge_tallies <- function(cfg) {
 
 ## Rows of one sample's tally whose gRNA:barcode pair has, as its UMI-weighted modal
 ## struct (first 99 bases; ties to the lowest string, C locale), an expected struct.
-## Same rows as ampliconParser::group_string_modes() on a pasted "gRNA:barcode" key,
+## Same rows as group_string_modes() on a pasted "gRNA:barcode" key,
 ## without the per-row key strings or the .SD[1L] per group.
 good_struct_rows <- function(tt, structs) {
   data.table::set(tt, j = "struct", value = substr(tt$struct, 1, 99))
@@ -275,7 +275,7 @@ good_struct_rows <- function(tt, structs) {
 
 ## Samples merged wide on `key`, one table per value column, 0 where a sample lacks a
 ## key; rows sorted and keyed on `key`, sample columns in list order. Same result as
-## ampliconParser::merge_list_full_wide_split() on tables already unique on `key`,
+## merge_list_full_wide_split() on tables already unique on `key`,
 ## filled column by column instead of via one long rbindlist + dcast.
 merge_wide <- function(tl, key, value_cols) {
   stopifnot(!is.null(names(tl)),

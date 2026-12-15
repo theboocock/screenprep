@@ -1,14 +1,19 @@
 Package: screenprep
 Title: Amplicon Preprocessing for the Base-Editor Screens
 Version: 0.1.0
-Authors@R:
+Authors@R: c(
     person(given = "James",
            family = "Boocock",
            role = c("aut", "cre"),
-           email = "theboocock@g.ucla.edu")
+           email = "theboocock@g.ucla.edu"),
+    person(given = "Joshua",
+           family = "Bloom",
+           role = "ctb",
+           comment = "author of the vendored read-parsing functions in R/amplicon_parsing.R"))
 Description: Turns a sequencing batch into the tables the screen model is fit on:
     FASTQ to per-read .R1.fst, error-corrected barcodes, per-sample tallies, and
-    one merged tally per experiment. The read parsing itself is ampliconParser's;
+    one merged tally per experiment. The read-parsing functions are Joshua Bloom's,
+    vendored from ampliconParser under its MIT licence (see R/amplicon_parsing.R);
     what lives here is the per-batch definition of the experiment -- amplicon
     structure, sample sheet, timepoints, merge and error-correction parameters --
     as data rather than as a copy of a script.
@@ -16,15 +21,17 @@ License: MIT + file LICENSE
 Encoding: UTF-8
 Depends: R (>= 4.1)
 Imports:
-    ampliconParser,
+    bit64,
     collapse,
     data.table,
     fastmatch,
     fst,
+    parallel,
     qs,
     qs2,
+    stats,
+    stringfish,
+    withr,
     yaml
-Remotes:
-    theboocock/ampliconParser@a6eb3d325a051d2a9e91ea0d0344beb5716446f5
 SystemRequirements: flash2 (2.2.00), starcode (1.4), pigz; see environment.yml
-RoxygenNote: 7.3.2
+Config/roxygen2/version: 8.0.0
