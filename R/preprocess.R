@@ -44,10 +44,10 @@ preprocess_batch <- function(batch, root = Sys.getenv("SCREENPREP_ROOT", ""),
 #' Runs the batch into a scratch directory and compares what comes out against the
 #' shipped artefacts, by SHA-256 where the format is deterministic and by content
 #' where it is not. This is the check that turns "the code looks equivalent" into
-#' "the code produces the same bytes", and it CANNOT BE RUN UNTIL THE FASTQs ARE
-#' BACK: nothing in this package can regenerate a `.R1.fst` from a `.R1.fst`.
+#' "the code produces the same bytes". A full run needs the FASTQs: nothing in this
+#' package can regenerate a `.R1.fst` from a `.R1.fst`.
 #'
-#' `.R1.fst` is compared by hash. The `.qs` files are NOT -- qs/qs2 embed a
+#' `.R1.fst` is compared by hash. The `.qs` files are not -- qs/qs2 embed a
 #' compression state that is not guaranteed byte-stable across runs, so those are
 #' compared by reading both and testing `all.equal()` on the tables.
 #'

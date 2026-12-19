@@ -1,7 +1,7 @@
-## The four stages, batch-invariant. These are the body of the two original
-## preprocess scripts with the per-batch values lifted out into inst/batches/.
-## The logic is unchanged, including the parts that look odd -- where it does, the
-## comment says why it is kept.
+## The four stages, batch-invariant: everything that differs between batches lives in
+## inst/batches/. The logic is unchanged from the scripts that produced the shipped
+## files, including the parts that look odd -- where one does, the comment beside it
+## says why it is kept.
 
 #' @importFrom data.table .N :=
 NULL
@@ -40,12 +40,12 @@ stage_merge_reads <- function(cfg) {
 #' sequence and barcode pulled out by regex -- and `<sample>.raw.barcode.qs`, the
 #' barcode frequency table the error-correction stage consumes.
 #'
-#' STREAMED, ONE CHUNK ON DISK AT A TIME (2026-11-11). ampliconParser's
+#' Streamed, one chunk on disk at a time. ampliconParser's
 #' fastq_split_regex_sf_chunked() parses in chunks but keeps every chunk as R character
 #' columns and rbindlist()s them at the end, so a whole sample sits in memory as text,
 #' twice; the 042326 parse reached 156 GB on a 280M-read sample and was OOM-killed.
 #' Here the merged FASTQ is split into pieces of `parse$chunk_records` reads, the
-#' UNCHANGED parser runs on one piece at a time, and each piece is written to disk.
+#' unchanged parser runs on one piece at a time, and each piece is written to disk.
 #' The final table is then assembled column by column as factor codes, never as text.
 #'
 #' The output is the same as the one-shot version, by construction:
@@ -179,7 +179,7 @@ stage_correct_barcodes <- function(cfg) {
 
 #' Stage 4a: tally reads per sample
 #'
-#' Covers `cfg$tally_experiments`, NOT every experiment in the batch. For 121725
+#' Covers `cfg$tally_experiments`, not every experiment in the batch. For 121725
 #' that is ABE and CBE only -- see the note in its config. Widening it is a
 #' deliberate act, not a tidy-up.
 #'
@@ -236,7 +236,7 @@ stage_merge_tallies <- function(cfg) {
       tt <- qs::qread(f, nthreads = 32)
       data.table::setDT(tt)
       tt <- good_struct_rows(tt, attr(ot, "struct"))
-      ## POSITIONAL, as in the original: columns 1 and 3:5 are gRNA, barcode, reads,
+      ## Positional, as in the original: columns 1 and 3:5 are gRNA, barcode, reads,
       ## UMIs -- column 2 is struct, which has served its purpose above. Left
       ## positional because that is what produced the shipped tallies; if
       ## tally_reads() ever reorders its output this is where it breaks, loudly.

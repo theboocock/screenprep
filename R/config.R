@@ -16,7 +16,7 @@ list_batches <- function() {
 #' @param batch batch id, e.g. "121725". See [list_batches()].
 #' @param root path the batch's `data_dir` is relative to -- the screenprep checkout,
 #'   whose `data/` holds the symlinked batches. Defaults to `$SCREENPREP_ROOT`.
-#' @param out_dir where stages WRITE. Defaults to `data_dir`, i.e. in place, which is
+#' @param out_dir where stages write. Defaults to `data_dir`, i.e. in place, which is
 #'   what a real run wants. [verify_batch()] points it at a scratch directory so a
 #'   check never writes over the files it is checking against.
 #' @return a list, with `data_dir`, `out_dir` and `array_file` as absolute paths
@@ -25,9 +25,9 @@ batch_config <- function(batch, root = Sys.getenv("SCREENPREP_ROOT", ""),
                          out_dir = NULL,
                          fastq_root = Sys.getenv("SCREENPREP_FASTQ_ROOT", "")) {
   f <- system.file("batches", paste0(batch, ".yml"), package = "screenprep")
-  ## An unknown batch is the error worth having. 081626 reaches here and stops,
-  ## which is the whole reason these are files rather than scripts: the batch with
-  ## no recorded preprocessing is now a missing config with a name, not an absence.
+  ## An unknown batch is the error worth having, and it is the reason these are files
+  ## rather than scripts: a batch with no recorded preprocessing shows up as a missing
+  ## config with a name, not as an absence.
   if (!nzchar(f) || !file.exists(f))
     stop("screenprep: no configuration for batch '", batch, "'.\n",
          "  Known batches: ", paste(list_batches(), collapse = ", "), "\n",
@@ -45,7 +45,7 @@ batch_config <- function(batch, root = Sys.getenv("SCREENPREP_ROOT", ""),
   cfg$root      <- normalizePath(root)
   cfg$data_dir  <- file.path(cfg$root, cfg$data_dir)
   cfg$array_file <- file.path(cfg$root, cfg$array_file)
-  ## WHERE THE FASTQs ARE. The originals globbed them out of the batch directory, but
+  ## Where the FASTQs are. The originals globbed them out of the batch directory, but
   ## they were never kept there -- they live with the sequencing run, which each config
   ## records as `source_run` (".../bcls22/out/" on hoffman2). A local copy keeps that
   ## run layout under one root, so `fastq_root` + "bcls22/out" finds it. Unset, the batch
@@ -66,8 +66,8 @@ batch_config <- function(batch, root = Sys.getenv("SCREENPREP_ROOT", ""),
     stop("screenprep: batch '", batch, "' config is missing: ",
          paste(miss, collapse = ", "), call. = FALSE)
 
-  ## NUMERIC SETTINGS MUST BE NUMBERS. YAML 1.1 reads "4.0e7" (no sign on the exponent)
-  ## as a STRING, and that reached ampliconParser as chunk_records = "4.0e7" and failed
+  ## Numeric settings must be numbers. YAML 1.1 reads "4.0e7" (no sign on the exponent)
+  ## as a string, and that reached ampliconParser as chunk_records = "4.0e7" and failed
   ## forty minutes in, after the merge stage. Checked here so a bad config fails on load.
   num <- list(flash2 = c("min_overlap", "max_overlap"),
               parse = c("chunk_records", "nthreads", "pigz_threads"),
@@ -89,9 +89,9 @@ batch_config <- function(batch, root = Sys.getenv("SCREENPREP_ROOT", ""),
                                   cfg$sample_df$timepoint)
 
   ## A batch whose parameters were recovered rather than transcribed says so on every
-  ## load. 081626 was the case -- no preprocess script, its sample sheet read back out of
-  ## its own sample.df.qs, starcode settings carried over from its siblings -- until its
-  ## re-run from FASTQ reproduced the shipped tally (2026-11-13). None is unverified now.
+  ## load. All three configs are marked verified -- each was re-run from FASTQ and
+  ## reproduced its shipped tally -- so this should stay silent. It is here for a batch
+  ## added later that cannot make the same claim.
   if (identical(cfg$verified, FALSE)) {
     assumed <- names(cfg)[vapply(cfg, function(x)
       is.list(x) && isTRUE(x$assumed), logical(1))]
@@ -127,8 +127,8 @@ check_samples <- function(cfg) {
   extra   <- setdiff(globbed, listed)
   missing <- setdiff(listed, globbed)
 
-  ## Undetermined is the one exclusion the originals made, expressed as an index.
-  ## Say so explicitly instead of dropping by position.
+  ## Undetermined is the one intended exclusion. The originals expressed it as an
+  ## index; name it instead of dropping by position.
   extra <- extra[!grepl("^Undetermined", extra)]
 
   if (length(missing))

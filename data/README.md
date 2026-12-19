@@ -34,4 +34,6 @@ will take it. The reads are on hoffman2: `/data0/yeast/shen/bcls20/out/` (121725
 `bcls22/out/` (042326), and `bcls25/out/` (081626). The last of those is not a
 guess: it is the `out.dir` recorded in that batch's own `sample.df.qs`.
 
-Until they are back, `verify_batch()` cannot run.
+`verify_batch()` needs them: point `$SCREENPREP_FASTQ_ROOT` at a copy of those runs.
+That is how all three batches were re-run and compared — see *Verifying* in the main
+README.

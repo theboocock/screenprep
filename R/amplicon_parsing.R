@@ -11,22 +11,15 @@
 ## used, which are now bare. Do not edit them to fix a screenprep problem: fix it in
 ## the caller, so this file stays diffable against upstream.
 ##
-## Vendored 2026-12-14, from the PINNED commit, not the checked-out working tree --
-## josh_github's tree is on `main`, which is ahead of `be-manuscript`: its tally_reads()
-## has an extra is.null(umi_col) early return. Taking that one would have put newer code
-## in the pipeline than the code the published tallies were built with.
-##
-## Verified: all nine are byte-identical in body and formals to ampliconParser 0.1 as
-## installed, which is the pinned build. That is equivalence to the pinned package,
-## not an end-to-end rerun of a batch.
-##
-## Separately, on 042326_BE/T1_29_S1.R1.fst (244,084,957 reads), readFST() and
-## tally_reads() returned output identical() to upstream's, 47,052,662 tally rows. That
-## run used the `main` copy, before this file was re-extracted from the pinned commit --
-## so it is evidence that the main/be-manuscript divergence in tally_reads() is inert
-## for the way screenprep calls it (umi_col defaults to "UMI", so the extra is.null()
-## branch never fires), not evidence about the code now in this file. The code now in
-## this file needs no data test: it IS the pinned code.
+## They are taken from the pinned commit rather than from a working tree. Upstream's
+## `main` is ahead of `be-manuscript`, and its tally_reads() has an extra
+## is.null(umi_col) early return; taking that one would have put newer code in the
+## pipeline than the code the published tallies were built with. The divergence is
+## inert for the way screenprep calls tally_reads() -- umi_col defaults to "UMI", so
+## the extra branch never fires, and on a 244M-read sample the `main` copy returned
+## output identical() to this one -- but the pinned version is what ran. All nine are
+## byte-identical in body and formals to the pinned ampliconParser 0.1 build; that is
+## equivalence to the pinned package, not an end-to-end rerun of a batch.
 ##
 ## sum_barcode_counts() and the four FASTQ-stage functions are untested on data. The
 ## former needs two or more tables; the latter need FASTQs, which are on hoffman2.
