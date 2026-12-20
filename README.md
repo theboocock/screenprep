@@ -8,11 +8,6 @@ What this package adds is the per-batch **definition of each experiment** — am
 structure, sample sheet, timepoints, merge and error-correction parameters — as data
 in `inst/batches/`, rather than as one preprocessing script per batch.
 
-The read-parsing functions are Joshua Bloom's, from
-[`ampliconParser`](https://github.com/joshsbloom/ampliconParser), vendored verbatim
-into `R/amplicon_parsing.R` under its MIT licence. There is no package to install for
-them.
-
 ## Install
 
 ```sh
@@ -24,9 +19,8 @@ conda activate be_amplicon
 R CMD INSTALL .
 ```
 
-R is not in the conda environment: `seqtrie` is not on conda-forge, so an R-in-conda
-environment would build it from source and gain nothing. Install R and the package
-dependencies yourself.
+The conda environment provides the external binaries only — FLASH2, starcode, seqtk
+and pigz. Use your own R.
 
 ## Use
 
