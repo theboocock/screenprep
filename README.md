@@ -22,7 +22,25 @@ R CMD INSTALL .
 The conda environment provides the external binaries only — FLASH2, starcode, seqtk
 and pigz. Use your own R.
 
-## Use
+## Run
+
+Three things have to be in place first.
+
+**1. `data/` must hold the batch directories.** They are symlinks into the pipeline
+repository, not files — about 136 GB across the three batches, plus `arrays`.
+`data/README.md` lists each target and has the commands to recreate them.
+
+**2. The FASTQs must be findable.** By default they are expected inside the batch's
+own directory under `data/`. If your copy lives elsewhere, point
+`SCREENPREP_FASTQ_ROOT` at the directory holding that run. Files are matched on
+`*_R1_001.fastq.gz` / `*_R2_001.fastq.gz`, and the config lists its samples by name,
+so a missing or unexpected sample is an error rather than a silent reinterpretation.
+
+**3. This is a big-memory, many-core job.** The parse runs at 32 threads and peaks
+near 50 GB on the largest sample; the merge peaks at 23 GB for 042326 and 56 GB for
+081626. It will not run on a laptop unchanged.
+
+Then:
 
 ```r
 Sys.setenv(SCREENPREP_ROOT = "/path/to/screenprep")
@@ -32,6 +50,11 @@ screenprep::list_batches()
 
 screenprep::preprocess_batch("042326")
 ```
+
+**Stages write in place**, into the batch's directory under `data/` — which is where
+the pipeline repository reads them from. Pass `out_dir` to send them somewhere else;
+`verify_batch()` does exactly that so a check never overwrites what it is checking
+against.
 
 Five stages, run in this order, each resumable on its own:
 
@@ -44,9 +67,6 @@ Five stages, run in this order, each resumable on its own:
 | `merge_tallies` | `<experiment>.tally.qs` | consensus-filtered, merged wide |
 
 `preprocess_batch(..., stages = "merge_tallies")` runs one stage.
-
-Peak memory is in the parse (up to 50 GB for the largest sample) and the merge (23 GB
-for 042326, 56 GB for 081626).
 
 An unknown batch fails by name rather than silently:
 
