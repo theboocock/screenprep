@@ -1,126 +1,139 @@
 # screenprep
 
-FASTQ → per-read tables → error-corrected barcodes → tallies, for the base-editor
-screens. This is the step above [`screenfit`](../screenfit), which fits the count
-model, and two steps above `ms_final5`, which writes the paper.
+`screenprep` converts paired-end FASTQ files from the base-editor screens into
+tables of read and UMI counts for each experiment. [`screenfit`](../screenfit)
+fits the count model to these tables, and `ms_final5` uses the results to build
+the manuscript.
 
-What this package adds is the per-batch **definition of each experiment** — amplicon
-structure, sample sheet, timepoints, merge and error-correction parameters — as data
-in `inst/batches/`, rather than as one preprocessing script per batch.
+Each batch has a configuration in `inst/batches/` that specifies the amplicon
+structure, samples, time points, read overlap limits and barcode correction
+parameters. All batches use the same preprocessing code.
 
-## Install
+## Installation
+
+Install R separately. The conda environment provides FLASH2, starcode, seqtk
+and pigz. From the package root, run the following commands in a shell.
 
 ```sh
-conda env create -f environment.yml     # flash2, starcode, seqtk, pigz
+conda env create -f environment.yml
 conda activate be_amplicon
-```
-
-```r
 R CMD INSTALL .
 ```
 
-The conda environment provides the external binaries only — FLASH2, starcode, seqtk
-and pigz. Use your own R.
+## Before you run a batch
 
-## Run
+1. **Link the data directories.** Follow [data/README.md](data/README.md) to
+   recreate the symbolic links under `data/` to the three batch directories
+   and `arrays` in the pipeline repository. The three batches occupy about
+   136 GB. Git ignores these links.
+2. **Locate the FASTQ files.** By default, `screenprep` looks in the batch
+   directory under `data/`. If the files are elsewhere, set
+   `SCREENPREP_FASTQ_ROOT` to the directory containing the sequencing run.
+   The package matches `*_R1_001.fastq.gz` and `*_R2_001.fastq.gz` against
+   the configured sample names. Missing or unexpected samples stop the run.
+3. **Check available memory and CPU cores.** Parsing uses 32 threads and
+   peaked at about 50 GB of RAM for the largest sample. Merging peaked at
+   23 GB for batch `042326` and 56 GB for batch `081626`.
 
-Three things have to be in place first.
+> **Batch `121725` requires existing per-sample tallies for `guide_depletion`.**
+> The original workflow generated new tallies for ABE and CBE only, then
+> merged all three experiments using earlier tallies for `guide_depletion`.
+> The configuration preserves this behavior through separate
+> `tally_experiments` and `merge_experiments` settings.
 
-**1. `data/` must hold the batch directories.** They are symlinks into the pipeline
-repository, not files — about 136 GB across the three batches, plus `arrays`.
-`data/README.md` lists each target and has the commands to recreate them.
+## Run a batch
 
-**2. The FASTQs must be findable.** By default they are expected inside the batch's
-own directory under `data/`. If your copy lives elsewhere, point
-`SCREENPREP_FASTQ_ROOT` at the directory holding that run. Files are matched on
-`*_R1_001.fastq.gz` / `*_R2_001.fastq.gz`, and the config lists its samples by name,
-so a missing or unexpected sample is an error rather than a silent reinterpretation.
-
-**3. This is a big-memory, many-core job.** The parse runs at 32 threads and peaks
-near 50 GB on the largest sample; the merge peaks at 23 GB for 042326 and 56 GB for
-081626. It will not run on a laptop unchanged.
-
-Then:
+Start R in the activated environment and set `SCREENPREP_ROOT` to the package
+directory.
 
 ```r
 Sys.setenv(SCREENPREP_ROOT = "/path/to/screenprep")
 
 screenprep::list_batches()
 #> [1] "042326" "081626" "121725"
+```
 
+**By default, each stage writes directly to the linked batch directory.**
+This updates files used by the pipeline repository. To keep existing results
+intact, specify a separate output directory.
+
+```r
+screenprep::preprocess_batch("042326", out_dir = "/path/to/output/042326")
+```
+
+To write to the default directory, omit `out_dir`.
+
+```r
 screenprep::preprocess_batch("042326")
 ```
 
-**Stages write in place**, into the batch's directory under `data/` — which is where
-the pipeline repository reads them from. Pass `out_dir` to send them somewhere else;
-`verify_batch()` does exactly that so a check never overwrites what it is checking
-against.
+### Processing stages
 
-Five stages, run in this order, each resumable on its own:
+The five stages run in the order shown. In the filenames below, `<s>`
+denotes a sample and `<experiment>` denotes an experiment.
 
-| stage | makes | by |
-|---|---|---|
-| `merge_reads` | `processed/<s>.extendedFrags.fastq.gz` | FLASH2, overlap 40–200 |
-| `parse_reads` | `<s>.R1.fst`, `<s>.raw.barcode.qs` | regex over the merged read |
-| `correct_barcodes` | `<experiment>.ecbarcodes.qs` | starcode, distance 3, dominance 5 |
-| `tally_samples` | `<s>.tally.qs` | per-sample read/UMI counts |
-| `merge_tallies` | `<experiment>.tally.qs` | consensus-filtered, merged wide |
+| Stage | Operation | Output |
+| --- | --- | --- |
+| `merge_reads` | Merge paired reads with FLASH2 using a 40–200 bp overlap | `processed/<s>.extendedFrags.fastq.gz` |
+| `parse_reads` | Extract fields from merged reads using the configured regular expression | `<s>.R1.fst`, `<s>.raw.barcode.qs` |
+| `correct_barcodes` | Correct barcodes with starcode using distance 3 and dominance 5 | `<experiment>.ecbarcodes.qs` |
+| `tally_samples` | Count reads and UMIs for each sample | `<s>.tally.qs` |
+| `merge_tallies` | Apply the consensus filter and combine sample tallies into a wide table | `<experiment>.tally.qs` |
 
-`preprocess_batch(..., stages = "merge_tallies")` runs one stage.
-
-An unknown batch fails by name rather than silently:
+Once the required inputs exist, you can rerun an individual stage.
 
 ```r
-screenprep::batch_config("999999")
-#> Error: screenprep: no configuration for batch '999999'.
-#>   Known batches: 042326, 081626, 121725
-#>   If this batch was preprocessed, its parameters were never written down.
-#>   Do not guess them: a wrong regex parses cleanly and yields garbage.
+screenprep::preprocess_batch("042326", stages = "merge_tallies")
 ```
 
-## Verifying
+Use `screenprep::batch_config("042326")` to inspect a configuration.
+An unknown batch ID raises an error listing the available batches.
+Check the amplicon structure before adding a configuration. An incorrect
+regular expression can match reads while extracting the wrong fields.
+
+## Verify a batch
+
+`verify_batch()` writes new outputs to a temporary directory and compares
+them with the reference files, leaving those files intact.
 
 ```r
-screenprep::verify_batch("042326")     # runs into scratch, compares to what is shipped
+screenprep::verify_batch("042326")
 ```
 
-**All three batches have been run from FASTQ and match what is shipped** (2026-11-12/13,
-FASTQs under `$SCREENPREP_FASTQ_ROOT`), and all three configs are marked
-`verified: true`:
+On November 12–13, 2026, all three batches were rerun using FASTQ files
+under `$SCREENPREP_FASTQ_ROOT`. The rerun used the existing
+`guide_depletion` tallies described above for batch `121725`.
+All three configurations are marked `verified: true`.
 
-| batch | merged `<experiment>.tally.qs` | per-sample tallies, `.ecbarcodes.qs` |
-|---|---|---|
-| 042326 | `identical()` | same content, row order differs |
-| 121725 | `identical()` (ABE, CBE, guide_depletion) | same content, row order differs |
-| 081626 | `identical()` | same content, row order differs |
+| Batch | Merged experiment tallies | Per-sample tallies and corrected barcodes |
+| --- | --- | --- |
+| `042326` | Passed `identical()` | Same content, different row order |
+| `081626` | Passed `identical()` | Same content, different row order |
+| `121725` | ABE, CBE and `guide_depletion` passed `identical()` | Same content, different row order |
 
-Row order differs because FLASH2 merges reads on several threads and writes them in
-whatever order they finish; nothing downstream of the merged tally depends on it.
+FLASH2 writes merged reads as its threads finish, so row order can vary
+between runs. These differences did not affect the merged experiment tallies.
 
-`.R1.fst` is compared by hash; the `.qs` files by reading both and testing
-`all.equal()`, because qs embeds compression state that is not guaranteed
-byte-stable.
+Verification compares `.R1.fst` files by hash. For `.qs` files, it reads both
+objects and compares them with `all.equal()` because compression can produce
+different byte sequences for equivalent objects.
 
-081626's config was reconstructed rather than copied from a script: the sample names,
-order, timepoints, regex, overlap bounds and column flags were read back out of the
-`sample.df.qs` the batch kept, and the starcode parameters — which the sheet does not
-record — were taken from the sibling batches and then confirmed by the re-run above.
+## Batch configuration notes
 
-## Batch quirks worth knowing before you read a config
+### 081626
 
-**121725 tallies only two of its three experiments, and merges all three.**
-`tally_experiments` and `merge_experiments` are separate keys and they disagree for
-this batch deliberately: the original looped over `names(sample.list)[1:2]`, so
-`guide_depletion` was skipped at the per-sample tally stage while the merge read
-tallies from an earlier run. Preserved as it ran.
+The retained `sample.df.qs` supplied the sample names and order, time points,
+regular expression, overlap limits and column flags. It omitted the starcode
+parameters. The rerun reproduced the reference tallies using the starcode
+settings from the other two batches.
 
-**121725's sample list is explicit, not positional.** The original dropped its last
-sample with `samples[-length(samples)]`, almost certainly meaning "not Undetermined".
-The configs list samples by name and `check_samples()` compares them against the
-glob, so a differently populated directory errors instead of silently shifting which
-sample is excluded.
+### 121725
 
-## Data
+The original tally loop used `names(sample.list)[1:2]`, which excluded
+`guide_depletion` from per-sample tallying. The merge still included it.
 
-`data/` is symlinks, not files — about 136 GB across three batches, gitignored. See
-`data/README.md`.
+The original sample selection also dropped the last entry with
+`samples[-length(samples)]`, presumably to exclude `Undetermined`.
+The configuration now lists samples by name. `check_samples()` checks those
+names against the FASTQ filenames so that changes in directory contents
+cannot silently change which sample is excluded.
