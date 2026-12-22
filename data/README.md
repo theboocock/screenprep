@@ -1,39 +1,41 @@
-# data/ — symlinks, not files
+# Screen batch data
 
-About 136 GB across three batches, linked rather than copied so there is one copy on
-disk and `2025_jan/freeze/*.R` and `screenfit`'s `DATA_ROOT` keep working. Made
-2026-11-10:
+Each batch has a directory for parsed reads, corrected barcodes, and tallies.
+The raw FASTQs live with the original sequencing runs. In the project
+workspace, the batch directories and the shared guide array are linked into
+this checkout so `screenprep` and `screenfit` can use the same copy.
 
-| link | target | size |
-|---|---|---|
-| `121725_BE` | `2025_jan/data/121725_BE` | 58 GB, 12 `.R1.fst` |
-| `081626_BE` | `2025_jan/data/081626_BE` | 49 GB, 14 `.R1.fst` |
-| `042326_BE` | `no_backup_storage/VariantEngineering/042326_BE/042326_BE` | 29 GB, 5 `.R1.fst` |
-| `arrays` | `2025_jan/data/arrays` | 278 MB |
+| Directory in `screenprep/data/` | Original FASTQ directory on Hoffman2 |
+| --- | --- |
+| `121725_BE/` | `/data0/yeast/shen/bcls20/out/` |
+| `042326_BE/` | `/data0/yeast/shen/bcls22/out/` |
+| `081626_BE/` | `/data0/yeast/shen/bcls25/out/` |
+| `arrays/` | Shared guide array, `BE_array_101624.qs` |
 
-`2025_jan/data/042326_BE` is itself a symlink to the same place, so that one is
-pointed at the resolved target rather than chained through it.
+## Link the pipeline data
 
-To recreate, from the repository root:
+From the `screenprep` repository root, run the following for a fresh checkout
+alongside `2025_jan`. Change `pipeline_data` if your pipeline data is elsewhere.
 
 ```sh
-J=../2025_jan/data
-for d in 121725_BE 042326_BE 081626_BE arrays; do
-  ln -sfn "$(realpath $J/$d)" "data/$d"
+pipeline_data=../2025_jan/data
+for entry in 121725_BE 042326_BE 081626_BE arrays; do
+  target=$(realpath -e "$pipeline_data/$entry") || exit 1
+  ln -sT "$target" "data/$entry" || exit 1
 done
 ```
 
-## Two things worth knowing
+These commands use GNU coreutils and stop if a destination already exists.
+The three batch directories occupied about 136 GB in the original workspace.
+Their contents are outside Git.
 
-**042326 is on a disk named `no_backup_storage`.** 29 GB of one of the three screen
-batches, and the name is the warning. Nothing here changes that.
+## Point screenprep at the FASTQs
 
-**There are no FASTQs in any of these.** The `.R1.fst` is one deterministic parse
-below the raw reads and keeps every read, but it is not the raw data, and no journal
-will take it. The reads are on hoffman2: `/data0/yeast/shen/bcls20/out/` (121725),
-`bcls22/out/` (042326), and `bcls25/out/` (081626). The last of those is not a
-guess: it is the `out.dir` recorded in that batch's own `sample.df.qs`.
+Keep the original run layout when copying reads. For example, if the FASTQs
+for batch `042326` are under `/reads/bcls22/out/`, set
+`SCREENPREP_FASTQ_ROOT=/reads`. The package appends `bcls22/out` for that
+batch. With the variable unset, it searches the linked batch directory.
 
-`verify_batch()` needs them: point `$SCREENPREP_FASTQ_ROOT` at a copy of those runs.
-That is how all three batches were re-run and compared — see *Verifying* in the main
-README.
+See the [screenprep README](../README.md) for the preprocessing and verification
+commands, including the existing guide-depletion tallies required for
+batch `121725`.
