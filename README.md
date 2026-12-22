@@ -1,9 +1,9 @@
 # screenprep
 
 `screenprep` converts paired-end FASTQ files from the base-editor screens into
-tables of read and UMI counts for each experiment. [`screenfit`](../screenfit)
-fits the count model to these tables, and `ms_final5` uses the results to build
-the manuscript.
+tables of read and UMI counts for each experiment. [`screenfit`](https://github.com/theboocock/screenfit)
+fits the count model to these tables, and the [manuscript workflow](https://github.com/theboocock/base_editor_ms_final5)
+starts from the processed tables deposited on [Zenodo](https://doi.org/10.5281/zenodo.24613840).
 
 Each batch has a configuration in `inst/batches/` that specifies the amplicon
 structure, samples, time points, read overlap limits and barcode correction
@@ -11,7 +11,7 @@ parameters. All batches use the same preprocessing code.
 
 ## Installation
 
-Install R separately. The conda environment provides FLASH2, starcode, seqtk
+Install R 4.1 or later and the R packages listed under `Imports` in [DESCRIPTION](DESCRIPTION). The conda environment provides FLASH2, starcode, seqtk
 and pigz. From the package root, run the following commands in a shell.
 
 ```sh
@@ -28,9 +28,11 @@ R CMD INSTALL .
    136 GB. Git ignores these links.
 2. **Locate the FASTQ files.** By default, `screenprep` looks in the batch
    directory under `data/`. If the files are elsewhere, set
-   `SCREENPREP_FASTQ_ROOT` to the directory containing the sequencing run.
+   `SCREENPREP_FASTQ_ROOT` to the parent of the run directories. For example, if batch
+   `042326` is in `/reads/bcls22/out/`, set the variable to `/reads`.
    The package matches `*_R1_001.fastq.gz` and `*_R2_001.fastq.gz` against
-   the configured sample names. Missing or unexpected samples stop the run.
+   the configured sample names. Missing or unexpected sample names stop the merge stage. Files beginning
+   with `Undetermined` are excluded from the sample-name check.
 3. **Check available memory and CPU cores.** Parsing uses 32 threads and
    peaked at about 50 GB of RAM for the largest sample. Merging peaked at
    23 GB for batch `042326` and 56 GB for batch `081626`.
